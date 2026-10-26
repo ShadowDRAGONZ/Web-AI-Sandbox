@@ -19,6 +19,15 @@ app.use(
   })
 );
 
+// Xử lý lỗi toàn cục dạng JSON chuẩn
+app.onError((err, c) => {
+  console.error("[Worker Global Error]:", err);
+  return c.json({
+    status: "error",
+    error: err.message || String(err),
+  }, 500);
+});
+
 // Quản lý SSE Transport và MCP Server
 let currentEnv: CloudflareEnv | null = null;
 let mcpServerInstance: OmniMcpServer | null = null;
@@ -38,34 +47,47 @@ function getOrCreateMcpServer(env: CloudflareEnv): OmniMcpServer {
 
 // API Khởi chạy trang web từ User
 app.post("/api/launch", async (c) => {
-  validateEnvironment(c.env);
-  const { url } = await c.req.json<{ url: string }>();
-  const session = BrowserSessionManager.getInstance();
-  const page = await session.getOrLaunchPage(c.env, url);
+  try {
+    validateEnvironment(c.env);
+    const body = await c.req.json<{ url?: string }>().catch(() => ({ url: "https://example.com" }));
+    const url = body?.url || "https://example.com";
+    const session = BrowserSessionManager.getInstance();
+    const page = await session.getOrLaunchPage(c.env, url);
 
-  return c.json({
-    status: "ok",
-    currentUrl: page.url(),
-    title: await page.title(),
-  });
+    return c.json({
+      status: "ok",
+      currentUrl: page.url(),
+      title: await page.title().catch(() => "Loaded"),
+    });
+  } catch (err: any) {
+    console.error("[API Launch Error]:", err);
+    return c.json({
+      status: "error",
+      error: err.message || String(err),
+    }, 500);
+  }
 });
 
 // API Chụp ảnh màn hình Viewport cho UI
 app.get("/api/screenshot", async (c) => {
-  const session = BrowserSessionManager.getInstance();
-  const page = session.getActivePage();
-  if (!page) {
-    return c.text("Browser not launched yet.", 400);
-  }
+  try {
+    const session = BrowserSessionManager.getInstance();
+    const page = session.getActivePage();
+    if (!page) {
+      return c.text("Browser not launched yet.", 400);
+    }
 
-  const jpegBytes = await ScreencastManager.captureJpeg(page, 75);
-  return new Response(jpegBytes as unknown as BodyInit, {
-    status: 200,
-    headers: {
-      "Content-Type": "image/jpeg",
-      "Cache-Control": "no-cache, no-store, must-revalidate",
-    },
-  });
+    const jpegBytes = await ScreencastManager.captureJpeg(page, 75);
+    return new Response(jpegBytes as unknown as BodyInit, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/jpeg",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+      },
+    });
+  } catch (err: any) {
+    return c.text(`Screenshot error: ${err.message}`, 500);
+  }
 });
 
 // API Lấy trạng thái tổng hợp (Console Logs, Network, Human Intervention)

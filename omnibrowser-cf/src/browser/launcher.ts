@@ -26,26 +26,41 @@ export class BrowserSessionManager {
   }
 
   public async getOrLaunchPage(env: CloudflareEnv, targetUrl?: string): Promise<Page> {
-    if (!this.browser) {
-      console.log("[BrowserSessionManager] Launching Cloudflare Chromium instance...");
-      this.browser = await puppeteer.launch(env.MYBROWSER);
+    if (!env || !env.MYBROWSER) {
+      throw new Error(
+        "Thiếu binding 'MYBROWSER'! Hãy kiểm tra trong Cloudflare Dashboard: " +
+        "Workers & Pages -> web-ai-sandbox -> Settings -> Bindings -> Add 'Browser Rendering' với tên biến MYBROWSER."
+      );
     }
 
-    if (!this.page) {
-      this.page = await this.browser.newPage();
-      await this.page.setViewport(APP_CONFIG.DEFAULT_VIEWPORT);
-
-      // Kích hoạt lắng nghe Console và Network F12
-      this.inspector.attachToPage(this.page);
-
-      // Né bot detection cơ bản
-      await this.page.evaluateOnNewDocument(() => {
-        Object.defineProperty(navigator, "webdriver", { get: () => undefined });
-      });
+    try {
+      if (!this.browser || !this.browser.isConnected()) {
+        console.log("[BrowserSessionManager] Launching Cloudflare Chromium instance...");
+        this.browser = await puppeteer.launch(env.MYBROWSER);
+      }
+    } catch (launchErr: any) {
+      throw new Error(`Không thể khởi chạy Chromium trên Cloudflare: ${launchErr.message}. Hãy chắc chắn bạn đã bật tính năng Browser Rendering trong Cloudflare Dashboard.`);
     }
 
-    if (targetUrl && this.page.url() !== targetUrl) {
-      await this.page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: APP_CONFIG.DEFAULT_TIMEOUT_MS });
+    try {
+      if (!this.page || this.page.isClosed()) {
+        this.page = await this.browser.newPage();
+        await this.page.setViewport(APP_CONFIG.DEFAULT_VIEWPORT).catch(() => {});
+
+        // Kích hoạt lắng nghe Console và Network F12
+        this.inspector.attachToPage(this.page);
+      }
+    } catch (pageErr: any) {
+      throw new Error(`Không thể mở tab mới trong trình duyệt: ${pageErr.message}`);
+    }
+
+    if (targetUrl) {
+      try {
+        await this.page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 20000 });
+      } catch (gotoErr: any) {
+        console.warn("[Browser Warning] page.goto timeout or warning:", gotoErr.message);
+        // Vẫn tiếp tục dù trang tải chậm
+      }
     }
 
     return this.page;

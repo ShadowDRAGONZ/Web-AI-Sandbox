@@ -5,7 +5,7 @@ import type { BrowserWorker } from "@cloudflare/puppeteer";
  */
 export interface CloudflareEnv {
   MYBROWSER: BrowserWorker;
-  SESSION_VAULT: KVNamespace;
+  SESSION_VAULT?: KVNamespace;
   ASSETS?: Fetcher;
 }
 

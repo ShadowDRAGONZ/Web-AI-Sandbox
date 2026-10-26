@@ -63,7 +63,19 @@ document.addEventListener("DOMContentLoaded", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url }),
       });
-      const data = await res.json();
+
+      const text = await res.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (jsonErr) {
+        throw new Error(`Cloudflare Worker trả về lỗi HTTP ${res.status}: ${text}`);
+      }
+
+      if (!res.ok || data.status === "error") {
+        throw new Error(data.error || `Lỗi HTTP ${res.status}`);
+      }
+
       activeUrlDisplay.innerText = data.currentUrl || url;
       await refreshScreenshot();
     } catch (err) {
