@@ -77,7 +77,13 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       activeUrlDisplay.innerText = data.currentUrl || url;
-      await refreshScreenshot();
+      
+      // Nếu có ảnh chụp trực tiếp từ response thì gán luôn
+      if (data.screenshot) {
+        screenImage.src = data.screenshot;
+      } else {
+        await refreshScreenshot();
+      }
     } catch (err) {
       console.error("Launch error:", err);
       alert("Không thể khởi chạy trang web: " + err.message);

@@ -10,17 +10,23 @@ export class ScreencastManager {
       type: "jpeg",
       quality,
     });
-    return buffer as Uint8Array;
+    return buffer as unknown as Uint8Array;
+  }
+
+  public static async captureDataUri(page: Page, quality: number = APP_CONFIG.SCREENSHOT_QUALITY): Promise<string> {
+    const buffer = await page.screenshot({
+      type: "jpeg",
+      quality,
+    });
+    const base64 = Buffer.from(buffer).toString("base64");
+    return `data:image/jpeg;base64,${base64}`;
   }
 
   public static async captureBase64(page: Page, quality: number = APP_CONFIG.SCREENSHOT_QUALITY): Promise<string> {
-    const buffer = await this.captureJpeg(page, quality);
-    // Convert Uint8Array to base64
-    let binary = "";
-    const len = buffer.byteLength;
-    for (let i = 0; i < len; i++) {
-      binary += String.fromCharCode(buffer[i]);
-    }
-    return btoa(binary);
+    const buffer = await page.screenshot({
+      type: "jpeg",
+      quality,
+    });
+    return Buffer.from(buffer).toString("base64");
   }
 }

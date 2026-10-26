@@ -54,10 +54,19 @@ app.post("/api/launch", async (c) => {
     const session = BrowserSessionManager.getInstance();
     const page = await session.getOrLaunchPage(c.env, url);
 
+    // Chụp ngay hình ảnh trả về trực tiếp trong response để tránh lệch Isolate
+    let screenshotDataUri = "";
+    try {
+      screenshotDataUri = await ScreencastManager.captureDataUri(page, 75);
+    } catch (sErr) {
+      console.warn("Capture screenshot on launch warning:", sErr);
+    }
+
     return c.json({
       status: "ok",
       currentUrl: page.url(),
       title: await page.title().catch(() => "Loaded"),
+      screenshot: screenshotDataUri,
     });
   } catch (err: any) {
     console.error("[API Launch Error]:", err);
@@ -72,9 +81,9 @@ app.post("/api/launch", async (c) => {
 app.get("/api/screenshot", async (c) => {
   try {
     const session = BrowserSessionManager.getInstance();
-    const page = session.getActivePage();
+    let page = session.getActivePage();
     if (!page) {
-      return c.text("Browser not launched yet.", 400);
+      page = await session.getOrLaunchPage(c.env);
     }
 
     const jpegBytes = await ScreencastManager.captureJpeg(page, 75);
@@ -86,7 +95,12 @@ app.get("/api/screenshot", async (c) => {
       },
     });
   } catch (err: any) {
-    return c.text(`Screenshot error: ${err.message}`, 500);
+    console.warn("Screenshot fetch fallback to placeholder:", err.message);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" fill="#12151c"><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#f6821f" font-size="20" font-family="sans-serif">Đang đồng bộ màn hình browser...</text></svg>`;
+    return new Response(svg, {
+      status: 200,
+      headers: { "Content-Type": "image/svg+xml" },
+    });
   }
 });
 
