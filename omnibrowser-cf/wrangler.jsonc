@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "omnibrowser-cf",
+  "name": "web-ai-sandbox",
   "main": "src/index.ts",
   "compatibility_date": "2025-02-01",
   "compatibility_flags": [
@@ -9,12 +9,6 @@
   "browser": {
     "binding": "MYBROWSER"
   },
-  "kv_namespaces": [
-    {
-      "binding": "SESSION_VAULT",
-      "id": "e30e70abf07f43db94f6fcfcbdf96f7c"
-    }
-  ],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
