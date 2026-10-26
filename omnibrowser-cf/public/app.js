@@ -29,7 +29,9 @@ document.addEventListener("DOMContentLoaded", () => {
     btnModeLive.classList.add("active");
     btnModeIframe.classList.remove("active");
     screenImage.classList.remove("hidden");
+    screenImage.style.display = "block";
     browserIframe.classList.add("hidden");
+    browserIframe.style.display = "none";
   });
 
   btnModeIframe.addEventListener("click", () => {
@@ -37,11 +39,14 @@ document.addEventListener("DOMContentLoaded", () => {
     btnModeIframe.classList.add("active");
     btnModeLive.classList.remove("active");
     screenImage.classList.add("hidden");
+    screenImage.style.display = "none";
     browserIframe.classList.remove("hidden");
+    browserIframe.style.display = "block";
 
     let url = targetUrlInput.value.trim();
     if (url) {
       if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://" + url;
+      activeUrlDisplay.innerText = url;
       browserIframe.src = `/api/proxy?url=${encodeURIComponent(url)}`;
     }
   });
@@ -160,6 +165,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!url) return;
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       url = "https://" + url;
+    }
+
+    activeUrlDisplay.innerText = url;
+
+    // Nếu đang ở chế độ Embedded Web (iFrame), load URL ngay vào iframe
+    if (currentMode === "iframe") {
+      browserIframe.src = `/api/proxy?url=${encodeURIComponent(url)}`;
     }
 
     btnLaunch.disabled = true;
