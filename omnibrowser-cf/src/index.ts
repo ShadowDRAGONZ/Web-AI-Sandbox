@@ -127,9 +127,9 @@ app.post("/api/action", async (c) => {
       if (key === "Backspace") await page.keyboard.press("Backspace");
       else if (key === "Enter") await page.keyboard.press("Enter");
       else if (key.length === 1) await page.keyboard.type(key);
-      else await page.keyboard.press(key);
+      else await page.keyboard.press(key as any);
     } else if (action === "scroll" && deltaY !== undefined) {
-      await page.mouse.wheel(0, deltaY);
+      await page.evaluate((y) => window.scrollBy({ top: y, behavior: "smooth" }), deltaY);
     }
 
     // Đợi 100ms cho trang render rồi chụp ngay ảnh mới trả về
