@@ -1,0 +1,33 @@
+{
+  "name": "omnibrowser-cf",
+  "version": "1.0.0",
+  "description": "Cloudflare Workers Remote MCP Server with Live Web Dashboard & Edge Browser Rendering",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "tsc --noEmit",
+    "deploy": "wrangler deploy",
+    "cf-typegen": "wrangler types"
+  },
+  "dependencies": {
+    "@cloudflare/puppeteer": "^0.0.14",
+    "@modelcontextprotocol/sdk": "^1.6.1",
+    "hono": "^4.7.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250214.0",
+    "typescript": "^5.7.3",
+    "wrangler": "^3.111.0"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "cloudflare-workers",
+    "puppeteer",
+    "browser-rendering",
+    "ai-agent"
+  ],
+  "author": "Antigravity & Super-Teamwork Swarm",
+  "license": "MIT"
+}
