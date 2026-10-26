@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OmniBrowser Cloudflare Remote MCP</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Header Bar -->
+  <header class="app-header">
+    <div class="brand">
+      <div class="logo-icon">🌐</div>
+      <div>
+        <h1 class="logo-title">OmniBrowser <span class="badge-cf">Cloudflare Edge</span></h1>
+        <p class="subtitle">Remote MCP Server & Interactive Live Browser</p>
+      </div>
+    </div>
+    
+    <div class="header-right">
+      <div class="status-indicator online" id="serverStatus">
+        <span class="dot"></span> Edge Worker: Active
+      </div>
+      <button class="btn-copy-mcp" id="btnCopyMcp" title="Sao chép Endpoint SSE cho AI">
+        📋 Copy MCP URL
+      </button>
+    </div>
+  </header>
+
+  <!-- Navigation & Quick Control Bar -->
+  <div class="control-bar">
+    <div class="url-input-group">
+      <span class="url-protocol">https://</span>
+      <input type="text" id="targetUrl" placeholder="nhập địa chỉ web (vd: google.com, github.com)..." value="github.com">
+      <button class="btn-primary" id="btnLaunch">🚀 Khởi Chạy</button>
+      <button class="btn-secondary" id="btnRefresh" title="Làm mới Viewport">🔄 Refresh</button>
+    </div>
+
+    <div class="settings-group">
+      <label class="toggle-control" title="Chế độ bảo vệ né Cloudflare bot detection">
+        <input type="checkbox" id="chkStealth" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-label">🛡️ Stealth Mode</span>
+      </label>
+      
+      <select id="viewportSelect" class="select-dropdown">
+        <option value="1280x720">💻 Desktop (1280 x 720)</option>
+        <option value="1920x1080">🖥️ Full HD (1920 x 1080)</option>
+        <option value="390x844">📱 Mobile (iPhone 14)</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Human Intervention Banner (Ẩn mặc định, hiện khi AI nhờ giải Captcha) -->
+  <div class="intervention-banner hidden" id="interventionBanner">
+    <div class="intervention-content">
+      <span class="intervention-icon">⚠️</span>
+      <div>
+        <strong class="intervention-title">AI ĐANG CẦN BẠN TRỢ GIÚP!</strong>
+        <p class="intervention-desc" id="interventionReason">Phát hiện Captcha cần giải quyết thủ công.</p>
+      </div>
+    </div>
+    <button class="btn-resolve" id="btnResolveIntervention">✅ Đã Xử Lý Xong (Tiếp Tục AI)</button>
+  </div>
+
+  <!-- Main Workspace: Viewport & Side Panel -->
+  <main class="main-layout">
+    <!-- Center: Live Browser Screen -->
+    <section class="viewport-section">
+      <div class="viewport-card">
+        <div class="viewport-header">
+          <div class="window-dots">
+            <span class="dot-red"></span>
+            <span class="dot-yellow"></span>
+            <span class="dot-green"></span>
+          </div>
+          <span class="active-url" id="activeUrlDisplay">about:blank</span>
+          <div class="fps-badge" id="fpsBadge">Live Viewport</div>
+        </div>
+
+        <div class="viewport-stage" id="viewportStage">
+          <img id="screenImage" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1280' height='720' fill='%2312151c'><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='%2364748b' font-size='20' font-family='sans-serif'>Chưa khởi chạy trang web. Nhập link và bấm Khởi Chạy!</text></svg>" alt="Live Viewport">
+          <div class="virtual-cursor" id="virtualCursor"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom / Side Drawer: F12 Console & Network Inspector -->
+    <section class="devtools-section">
+      <div class="tabs-header">
+        <button class="tab-btn active" data-tab="tab-console">📟 F12 Console (<span id="consoleCount">0</span>)</button>
+        <button class="tab-btn" data-tab="tab-network">🌐 Network Traffic (<span id="networkCount">0</span>)</button>
+        <button class="tab-btn" data-tab="tab-mcp">🤖 AI Agent Feed</button>
+      </div>
+
+      <div class="tabs-body">
+        <!-- Tab 1: Console Logs -->
+        <div class="tab-content active" id="tab-console">
+          <div class="log-toolbar">
+            <button class="btn-mini active" data-filter="all">All</button>
+            <button class="btn-mini text-red" data-filter="error">Errors</button>
+            <button class="btn-mini text-yellow" data-filter="warn">Warnings</button>
+            <button class="btn-mini" id="btnClearLogs">Clear</button>
+          </div>
+          <div class="log-stream" id="consoleLogsStream">
+            <div class="log-line text-muted">[DevTools ready. Awaiting console events...]</div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Network Traffic -->
+        <div class="tab-content" id="tab-network">
+          <table class="network-table">
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th>Status</th>
+                <th>URL</th>
+                <th>Type</th>
+              </tr>
+            </thead>
+            <tbody id="networkTableBody">
+              <tr>
+                <td colspan="4" class="text-muted text-center">Chưa có request mạng nào...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Tab 3: AI Activity -->
+        <div class="tab-content" id="tab-mcp">
+          <div class="mcp-info-box">
+            <h4>📡 Cấu hình kết nối Remote MCP cho Cursor / Claude Desktop / Antigravity:</h4>
+            <pre class="code-snippet" id="mcpConfigSnippet"><code>{
+  "mcpServers": {
+    "omnibrowser": {
+      "url": "https://&lt;your-domain&gt;.workers.dev/sse"
+    }
+  }
+}</code></pre>
+          </div>
+          <div class="log-stream" id="mcpActionStream">
+            <div class="log-line text-muted">[Sẵn sàng nhận lệnh từ AI qua giao thức SSE...]</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
