@@ -4,15 +4,15 @@ import { APP_CONFIG } from "../config.js";
 import { InspectorManager } from "./inspector.js";
 
 /**
- * Quản lý vòng đời Trình duyệt Cloudflare Browser Rendering
+ * Quản lý vòng đời Trình duyệt Cloudflare Browser Rendering tối ưu kết nối lại qua SessionId
  */
 export class BrowserSessionManager {
   private static instance: BrowserSessionManager;
-  private browser: Browser | null = null;
-  private page: Page | null = null;
   public inspector: InspectorManager;
   public isHumanInterventionRequested: boolean = false;
   public interventionReason: string = "";
+  private lastUrl: string = "about:blank";
+  private activePage: Page | null = null;
 
   private constructor() {
     this.inspector = new InspectorManager();
@@ -25,55 +25,80 @@ export class BrowserSessionManager {
     return BrowserSessionManager.instance;
   }
 
-  public async getOrLaunchPage(env: CloudflareEnv, targetUrl?: string): Promise<Page> {
-    if (!env || !env.MYBROWSER) {
-      throw new Error(
-        "Thiếu binding 'MYBROWSER'! Hãy kiểm tra trong Cloudflare Dashboard: " +
-        "Workers & Pages -> web-ai-sandbox -> Settings -> Bindings -> Add 'Browser Rendering' với tên biến MYBROWSER."
-      );
-    }
-
-    try {
-      if (!this.browser || !this.browser.isConnected()) {
-        console.log("[BrowserSessionManager] Launching Cloudflare Chromium instance...");
-        this.browser = await puppeteer.launch(env.MYBROWSER);
-      }
-    } catch (launchErr: any) {
-      throw new Error(`Không thể khởi chạy Chromium trên Cloudflare: ${launchErr.message}. Hãy chắc chắn bạn đã bật tính năng Browser Rendering trong Cloudflare Dashboard.`);
-    }
-
-    try {
-      if (!this.page || this.page.isClosed()) {
-        this.page = await this.browser.newPage();
-        await this.page.setViewport(APP_CONFIG.DEFAULT_VIEWPORT).catch(() => {});
-
-        // Kích hoạt lắng nghe Console và Network F12
-        this.inspector.attachToPage(this.page);
-      }
-    } catch (pageErr: any) {
-      throw new Error(`Không thể mở tab mới trong trình duyệt: ${pageErr.message}`);
-    }
-
-    if (targetUrl) {
-      try {
-        await this.page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 20000 });
-      } catch (gotoErr: any) {
-        console.warn("[Browser Warning] page.goto timeout or warning:", gotoErr.message);
-        // Vẫn tiếp tục dù trang tải chậm
-      }
-    }
-
-    return this.page;
-  }
-
   public getActivePage(): Page | null {
-    return this.page;
+    return this.activePage;
   }
 
-  public async getSessionState(): Promise<BrowserSessionState> {
+  /**
+   * Mẫu kiến trúc chuẩn Cloudflare: Kết nối lại qua sessionId và ngắt kết nối (disconnect)
+   * sau mỗi request để giữ browser sống trên Cloudflare mà không tốn tài nguyên container mới.
+   */
+  public async withSession<T>(
+    env: CloudflareEnv,
+    sessionId: string | null | undefined,
+    fn: (page: Page, browser: Browser) => Promise<T>
+  ): Promise<{ result: T; sessionId: string; currentUrl: string; title: string }> {
+    if (!env || !env.MYBROWSER) {
+      throw new Error("Thiếu binding 'MYBROWSER' trong Cloudflare Dashboard.");
+    }
+
+    let browser: Browser | null = null;
+    let activeSessionId = sessionId;
+
+    // 1. Thử kết nối lại phiên đang chạy nếu có sessionId
+    if (activeSessionId) {
+      try {
+        browser = await puppeteer.connect(env.MYBROWSER, activeSessionId);
+      } catch (err) {
+        console.warn("[Session Reconnect Warning] Không thể kết nối lại sessionId cũ, đang khởi chạy phiên mới:", err);
+        browser = null;
+        activeSessionId = null;
+      }
+    }
+
+    // 2. Khởi chạy mới nếu chưa có hoặc phiên cũ hết hạn
+    if (!browser) {
+      browser = await puppeteer.launch(env.MYBROWSER);
+      activeSessionId = browser.sessionId();
+    }
+
+    try {
+      const pages = await browser.pages();
+      let page = pages.length > 0 ? pages[0] : await browser.newPage();
+      this.activePage = page;
+      
+      try {
+        await page.setViewport(APP_CONFIG.DEFAULT_VIEWPORT);
+      } catch (e) {}
+
+      // Lắng nghe logs F12
+      this.inspector.attachToPage(page);
+
+      // Thực thi tác vụ chính
+      const result = await fn(page, browser);
+      this.lastUrl = page.url();
+      const title = await page.title().catch(() => "");
+
+      return {
+        result,
+        sessionId: activeSessionId!,
+        currentUrl: this.lastUrl,
+        title,
+      };
+    } finally {
+      // 3. QUAN TRỌNG NHẤT: disconnect thay vì close để giữ browser sống trên mây Cloudflare!
+      if (browser) {
+        try {
+          await browser.disconnect();
+        } catch (e) {}
+      }
+    }
+  }
+
+  public getSessionState(): BrowserSessionState {
     return {
-      currentUrl: this.page ? this.page.url() : "about:blank",
-      title: this.page ? await this.page.title() : "No Active Page",
+      currentUrl: this.lastUrl,
+      title: "Active Page",
       isHeadless: true,
       isHumanInterventionRequested: this.isHumanInterventionRequested,
       interventionReason: this.interventionReason,
@@ -89,13 +114,5 @@ export class BrowserSessionManager {
   public resolveHumanIntervention(): void {
     this.isHumanInterventionRequested = false;
     this.interventionReason = "";
-  }
-
-  public async close(): Promise<void> {
-    if (this.browser) {
-      await this.browser.close();
-      this.browser = null;
-      this.page = null;
-    }
   }
 }

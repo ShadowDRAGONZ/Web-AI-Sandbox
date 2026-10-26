@@ -49,24 +49,29 @@ function getOrCreateMcpServer(env: CloudflareEnv): OmniMcpServer {
 app.post("/api/launch", async (c) => {
   try {
     validateEnvironment(c.env);
-    const body = await c.req.json<{ url?: string }>().catch(() => ({ url: "https://example.com" }));
+    const body = await c.req.json<{ url?: string; sessionId?: string }>().catch(() => ({ url: "https://example.com" }));
     const url = body?.url || "https://example.com";
     const session = BrowserSessionManager.getInstance();
-    const page = await session.getOrLaunchPage(c.env, url);
 
-    // Chụp ngay hình ảnh trả về trực tiếp trong response để tránh lệch Isolate
-    let screenshotDataUri = "";
-    try {
-      screenshotDataUri = await ScreencastManager.captureDataUri(page, 75);
-    } catch (sErr) {
-      console.warn("Capture screenshot on launch warning:", sErr);
-    }
+    const { result: screenshot, sessionId, currentUrl, title } = await session.withSession(
+      c.env,
+      body.sessionId,
+      async (page) => {
+        try {
+          await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25000 });
+        } catch (e: any) {
+          console.warn("[Launch Warning] goto took long:", e.message);
+        }
+        return await ScreencastManager.captureDataUri(page, 75);
+      }
+    );
 
     return c.json({
       status: "ok",
-      currentUrl: page.url(),
-      title: await page.title().catch(() => "Loaded"),
-      screenshot: screenshotDataUri,
+      sessionId,
+      currentUrl,
+      title,
+      screenshot,
     });
   } catch (err: any) {
     console.error("[API Launch Error]:", err);
@@ -79,14 +84,13 @@ app.post("/api/launch", async (c) => {
 
 // API Chụp ảnh màn hình Viewport cho UI
 app.get("/api/screenshot", async (c) => {
+  const sessionId = c.req.query("sessionId");
   try {
     const session = BrowserSessionManager.getInstance();
-    let page = session.getActivePage();
-    if (!page) {
-      page = await session.getOrLaunchPage(c.env);
-    }
+    const { result: jpegBytes } = await session.withSession(c.env, sessionId, async (page) => {
+      return await ScreencastManager.captureJpeg(page, 75);
+    });
 
-    const jpegBytes = await ScreencastManager.captureJpeg(page, 75);
     return new Response(jpegBytes as unknown as BodyInit, {
       status: 200,
       headers: {
@@ -107,11 +111,8 @@ app.get("/api/screenshot", async (c) => {
 // API Tương tác trực tiếp: Chuyển chuột, phím, cuộn từ User sang Trình duyệt thật (Remote Desktop Browser)
 app.post("/api/action", async (c) => {
   try {
-    const session = BrowserSessionManager.getInstance();
-    const page = session.getActivePage();
-    if (!page) return c.json({ error: "Chưa khởi chạy trình duyệt." }, 400);
-
     const body = await c.req.json<{
+      sessionId?: string;
       action: "click" | "type" | "scroll";
       x?: number;
       y?: number;
@@ -119,27 +120,35 @@ app.post("/api/action", async (c) => {
       deltaY?: number;
     }>();
 
-    const { action, x, y, key, deltaY } = body;
+    const { sessionId, action, x, y, key, deltaY } = body;
+    const session = BrowserSessionManager.getInstance();
 
-    if (action === "click" && x !== undefined && y !== undefined) {
-      await page.mouse.click(x, y);
-    } else if (action === "type" && key) {
-      if (key === "Backspace") await page.keyboard.press("Backspace");
-      else if (key === "Enter") await page.keyboard.press("Enter");
-      else if (key.length === 1) await page.keyboard.type(key);
-      else await page.keyboard.press(key as any);
-    } else if (action === "scroll" && deltaY !== undefined) {
-      await page.evaluate((y) => window.scrollBy({ top: y, behavior: "smooth" }), deltaY);
-    }
+    const { result: screenshot, sessionId: activeSessionId, currentUrl, title } = await session.withSession(
+      c.env,
+      sessionId,
+      async (page) => {
+        if (action === "click" && x !== undefined && y !== undefined) {
+          await page.mouse.click(x, y);
+        } else if (action === "type" && key) {
+          if (key === "Backspace") await page.keyboard.press("Backspace");
+          else if (key === "Enter") await page.keyboard.press("Enter");
+          else if (key.length === 1) await page.keyboard.type(key);
+          else await page.keyboard.press(key as any);
+        } else if (action === "scroll" && deltaY !== undefined) {
+          await page.evaluate((y) => window.scrollBy({ top: y, behavior: "smooth" }), deltaY);
+        }
 
-    // Đợi 100ms cho trang render rồi chụp ngay ảnh mới trả về
-    await new Promise((r) => setTimeout(r, 120));
-    const screenshot = await ScreencastManager.captureDataUri(page, 75);
+        // Đợi một chút cho hiệu ứng web cập nhật rồi chụp
+        await new Promise((r) => setTimeout(r, 100));
+        return await ScreencastManager.captureDataUri(page, 75);
+      }
+    );
 
     return c.json({
       status: "ok",
-      currentUrl: page.url(),
-      title: await page.title().catch(() => ""),
+      sessionId: activeSessionId,
+      currentUrl,
+      title,
       screenshot,
     });
   } catch (err: any) {

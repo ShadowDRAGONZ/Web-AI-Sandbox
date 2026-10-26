@@ -22,6 +22,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const mcpConfigSnippet = document.getElementById("mcpConfigSnippet");
 
   let currentMode = "live"; // "live" hoặc "iframe"
+  let currentSessionId = localStorage.getItem("omnibrowser_session") || null;
 
   // Chuyển đổi giữa 2 chế độ duyệt web
   btnModeLive.addEventListener("click", () => {
@@ -77,9 +78,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const res = await fetch("/api/action", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "click", x, y }),
+        body: JSON.stringify({ sessionId: currentSessionId, action: "click", x, y }),
       });
       const data = await res.json();
+      if (data.sessionId) {
+        currentSessionId = data.sessionId;
+        localStorage.setItem("omnibrowser_session", data.sessionId);
+      }
       if (data.screenshot) screenImage.src = data.screenshot;
       if (data.currentUrl) activeUrlDisplay.innerText = data.currentUrl;
     } catch (err) {
@@ -98,9 +103,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const res = await fetch("/api/action", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "type", key: e.key }),
+        body: JSON.stringify({ sessionId: currentSessionId, action: "type", key: e.key }),
       });
       const data = await res.json();
+      if (data.sessionId) {
+        currentSessionId = data.sessionId;
+        localStorage.setItem("omnibrowser_session", data.sessionId);
+      }
       if (data.screenshot) screenImage.src = data.screenshot;
     } catch (err) {
       console.warn("Type forward failed:", err);
@@ -119,9 +128,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const res = await fetch("/api/action", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "scroll", deltaY: e.deltaY }),
+          body: JSON.stringify({ sessionId: currentSessionId, action: "scroll", deltaY: e.deltaY }),
         });
         const data = await res.json();
+        if (data.sessionId) {
+          currentSessionId = data.sessionId;
+          localStorage.setItem("omnibrowser_session", data.sessionId);
+        }
         if (data.screenshot) screenImage.src = data.screenshot;
       } catch (err) {
         console.warn("Scroll forward failed:", err);
@@ -181,7 +194,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const res = await fetch("/api/launch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, sessionId: currentSessionId }),
       });
 
       const text = await res.text();
@@ -194,6 +207,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (!res.ok || data.status === "error") {
         throw new Error(data.error || `Lỗi HTTP ${res.status}`);
+      }
+
+      if (data.sessionId) {
+        currentSessionId = data.sessionId;
+        localStorage.setItem("omnibrowser_session", data.sessionId);
       }
 
       activeUrlDisplay.innerText = data.currentUrl || url;
@@ -222,7 +240,8 @@ document.addEventListener("DOMContentLoaded", () => {
   async function refreshScreenshot() {
     try {
       const timestamp = Date.now();
-      screenImage.src = `/api/screenshot?t=${timestamp}`;
+      const sessionParam = currentSessionId ? `&sessionId=${encodeURIComponent(currentSessionId)}` : "";
+      screenImage.src = `/api/screenshot?t=${timestamp}${sessionParam}`;
     } catch (e) {
       console.error("Error refreshing screenshot:", e);
     }
