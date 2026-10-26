@@ -7,6 +7,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnCopyMcp = document.getElementById("btnCopyMcp");
   const screenImage = document.getElementById("screenImage");
   const activeUrlDisplay = document.getElementById("activeUrlDisplay");
+  const viewportStage = document.getElementById("viewportStage");
+  const browserIframe = document.getElementById("browserIframe");
+  const btnModeLive = document.getElementById("btnModeLive");
+  const btnModeIframe = document.getElementById("btnModeIframe");
+  const clickRipple = document.getElementById("clickRipple");
   const consoleLogsStream = document.getElementById("consoleLogsStream");
   const networkTableBody = document.getElementById("networkTableBody");
   const consoleCount = document.getElementById("consoleCount");
@@ -15,6 +20,109 @@ document.addEventListener("DOMContentLoaded", () => {
   const interventionReason = document.getElementById("interventionReason");
   const btnResolveIntervention = document.getElementById("btnResolveIntervention");
   const mcpConfigSnippet = document.getElementById("mcpConfigSnippet");
+
+  let currentMode = "live"; // "live" hoặc "iframe"
+
+  // Chuyển đổi giữa 2 chế độ duyệt web
+  btnModeLive.addEventListener("click", () => {
+    currentMode = "live";
+    btnModeLive.classList.add("active");
+    btnModeIframe.classList.remove("active");
+    screenImage.classList.remove("hidden");
+    browserIframe.classList.add("hidden");
+  });
+
+  btnModeIframe.addEventListener("click", () => {
+    currentMode = "iframe";
+    btnModeIframe.classList.add("active");
+    btnModeLive.classList.remove("active");
+    screenImage.classList.add("hidden");
+    browserIframe.classList.remove("hidden");
+
+    let url = targetUrlInput.value.trim();
+    if (url) {
+      if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://" + url;
+      browserIframe.src = `/api/proxy?url=${encodeURIComponent(url)}`;
+    }
+  });
+
+  // =========================================================
+  // TƯƠNG TÁC THẬT NHƯ TRÌNH DUYỆT (MOUSE, KEYBOARD, SCROLL)
+  // =========================================================
+
+  // 1. CLICK CHUỘT TRỰC TIẾP LÊN MÀN HÌNH TRÌNH DUYỆT
+  screenImage.addEventListener("click", async (e) => {
+    if (currentMode !== "live") return;
+    const rect = screenImage.getBoundingClientRect();
+    const scaleX = 1280 / rect.width;
+    const scaleY = 720 / rect.height;
+    const x = Math.round((e.clientX - rect.left) * scaleX);
+    const y = Math.round((e.clientY - rect.top) * scaleY);
+
+    // Hiệu ứng vòng tròn click chuột
+    clickRipple.style.left = `${e.clientX - viewportStage.getBoundingClientRect().left}px`;
+    clickRipple.style.top = `${e.clientY - viewportStage.getBoundingClientRect().top}px`;
+    clickRipple.classList.add("animate");
+    setTimeout(() => clickRipple.classList.remove("animate"), 300);
+
+    // Focus vào stage để nhận bàn phím
+    viewportStage.focus();
+
+    try {
+      const res = await fetch("/api/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "click", x, y }),
+      });
+      const data = await res.json();
+      if (data.screenshot) screenImage.src = data.screenshot;
+      if (data.currentUrl) activeUrlDisplay.innerText = data.currentUrl;
+    } catch (err) {
+      console.warn("Click forward failed:", err);
+    }
+  });
+
+  // 2. GÕ PHÍM TRỰC TIẾP TỪ BÀN PHÍM VÀO TRÌNH DUYỆT
+  viewportStage.addEventListener("keydown", async (e) => {
+    if (currentMode !== "live") return;
+    // Bỏ qua các phím tắt hệ thống
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+
+    try {
+      const res = await fetch("/api/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "type", key: e.key }),
+      });
+      const data = await res.json();
+      if (data.screenshot) screenImage.src = data.screenshot;
+    } catch (err) {
+      console.warn("Type forward failed:", err);
+    }
+  });
+
+  // 3. CUỘN CHUỘT (MOUSE WHEEL SCROLL)
+  let scrollTimeout = null;
+  viewportStage.addEventListener("wheel", (e) => {
+    if (currentMode !== "live") return;
+    e.preventDefault();
+
+    clearTimeout(scrollTimeout);
+    scrollTimeout = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "scroll", deltaY: e.deltaY }),
+        });
+        const data = await res.json();
+        if (data.screenshot) screenImage.src = data.screenshot;
+      } catch (err) {
+        console.warn("Scroll forward failed:", err);
+      }
+    }, 60);
+  }, { passive: false });
 
   // Hiển thị domain thật cho cấu hình MCP
   const currentHost = window.location.origin;

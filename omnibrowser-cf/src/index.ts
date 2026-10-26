@@ -104,6 +104,77 @@ app.get("/api/screenshot", async (c) => {
   }
 });
 
+// API Tương tác trực tiếp: Chuyển chuột, phím, cuộn từ User sang Trình duyệt thật (Remote Desktop Browser)
+app.post("/api/action", async (c) => {
+  try {
+    const session = BrowserSessionManager.getInstance();
+    const page = session.getActivePage();
+    if (!page) return c.json({ error: "Chưa khởi chạy trình duyệt." }, 400);
+
+    const body = await c.req.json<{
+      action: "click" | "type" | "scroll";
+      x?: number;
+      y?: number;
+      key?: string;
+      deltaY?: number;
+    }>();
+
+    const { action, x, y, key, deltaY } = body;
+
+    if (action === "click" && x !== undefined && y !== undefined) {
+      await page.mouse.click(x, y);
+    } else if (action === "type" && key) {
+      if (key === "Backspace") await page.keyboard.press("Backspace");
+      else if (key === "Enter") await page.keyboard.press("Enter");
+      else if (key.length === 1) await page.keyboard.type(key);
+      else await page.keyboard.press(key);
+    } else if (action === "scroll" && deltaY !== undefined) {
+      await page.mouse.wheel(0, deltaY);
+    }
+
+    // Đợi 100ms cho trang render rồi chụp ngay ảnh mới trả về
+    await new Promise((r) => setTimeout(r, 120));
+    const screenshot = await ScreencastManager.captureDataUri(page, 75);
+
+    return c.json({
+      status: "ok",
+      currentUrl: page.url(),
+      title: await page.title().catch(() => ""),
+      screenshot,
+    });
+  } catch (err: any) {
+    console.error("[Action Error]:", err);
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+// API Reverse Proxy: Gỡ bỏ X-Frame-Options để nhúng trang web trực tiếp vào iFrame như trình duyệt thật
+app.get("/api/proxy", async (c) => {
+  const targetUrl = c.req.query("url");
+  if (!targetUrl) return c.text("Missing url query param", 400);
+
+  try {
+    const response = await fetch(targetUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+      },
+    });
+
+    // Tạo bản sao header và gỡ bỏ các rào cản chặn nhúng iFrame
+    const newHeaders = new Headers(response.headers);
+    newHeaders.delete("x-frame-options");
+    newHeaders.delete("content-security-policy");
+    newHeaders.set("access-control-allow-origin", "*");
+
+    return new Response(response.body, {
+      status: response.status,
+      headers: newHeaders,
+    });
+  } catch (err: any) {
+    return c.text(`Proxy error: ${err.message}`, 500);
+  }
+});
+
 // API Lấy trạng thái tổng hợp (Console Logs, Network, Human Intervention)
 app.get("/api/status", async (c) => {
   const session = BrowserSessionManager.getInstance();

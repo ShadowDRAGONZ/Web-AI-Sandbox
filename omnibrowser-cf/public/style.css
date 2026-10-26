@@ -298,6 +298,37 @@ body {
   font-size: 12px;
   font-family: 'Fira Code', monospace;
   color: var(--text-muted);
+  max-width: 250px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode-switcher {
+  display: flex;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.btn-mode {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-mode.active {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 0 8px var(--primary-glow);
 }
 
 .fps-badge {
@@ -315,7 +346,41 @@ body {
   align-items: center;
   justify-content: center;
   background: #000;
-  overflow: auto;
+  overflow: hidden;
+  outline: none;
+  cursor: crosshair;
+}
+
+.viewport-stage:focus {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+.browser-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #fff;
+}
+
+.browser-iframe.hidden {
+  display: none;
+}
+
+.click-ripple {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  pointer-events: none;
+  opacity: 0;
+  transition: transform 0.3s ease-out, opacity 0.3s ease-out;
+}
+
+.click-ripple.animate {
+  transform: translate(-50%, -50%) scale(1.5);
+  opacity: 1;
 }
 
 .viewport-stage img {

@@ -78,11 +78,25 @@
             <span class="dot-green"></span>
           </div>
           <span class="active-url" id="activeUrlDisplay">about:blank</span>
-          <div class="fps-badge" id="fpsBadge">Live Viewport</div>
+          
+          <!-- Mode Switcher: Điều khiển trực tiếp vs Nhúng iFrame -->
+          <div class="mode-switcher">
+            <button class="btn-mode active" id="btnModeLive" title="Tương tác trực tiếp: Click, Gõ phím, Cuộn chuột thật trên mây">🖱️ Live Remote</button>
+            <button class="btn-mode" id="btnModeIframe" title="Nhúng iFrame lướt web tự do">🌐 Embedded Web</button>
+          </div>
+
+          <div class="fps-badge" id="fpsBadge">Interactive Browser</div>
         </div>
 
-        <div class="viewport-stage" id="viewportStage">
+        <div class="viewport-stage" id="viewportStage" tabindex="0" title="Bấm vào đây để gõ phím hoặc click trực tiếp như trình duyệt thật">
+          <!-- Chế độ 1: Live Interactive Browser (Click/Type/Scroll) -->
           <img id="screenImage" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1280' height='720' fill='%2312151c'><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='%2364748b' font-size='20' font-family='sans-serif'>Chưa khởi chạy trang web. Nhập link và bấm Khởi Chạy!</text></svg>" alt="Live Viewport">
+          
+          <!-- Chế độ 2: Embedded Iframe Sandbox -->
+          <iframe id="browserIframe" class="browser-iframe hidden" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+
+          <!-- Con trỏ & Hiệu ứng Click chuột -->
+          <div class="click-ripple" id="clickRipple"></div>
           <div class="virtual-cursor" id="virtualCursor"></div>
         </div>
       </div>
