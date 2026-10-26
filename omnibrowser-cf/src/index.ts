@@ -49,13 +49,17 @@ function getOrCreateMcpServer(env: CloudflareEnv): OmniMcpServer {
 app.post("/api/launch", async (c) => {
   try {
     validateEnvironment(c.env);
-    const body = await c.req.json<{ url?: string; sessionId?: string }>().catch(() => ({ url: "https://example.com" }));
+    interface LaunchBody {
+      url?: string;
+      sessionId?: string;
+    }
+    const body: LaunchBody = await c.req.json<LaunchBody>().catch(() => ({} as LaunchBody));
     const url = body?.url || "https://example.com";
     const session = BrowserSessionManager.getInstance();
 
     const { result: screenshot, sessionId, currentUrl, title } = await session.withSession(
       c.env,
-      body.sessionId,
+      body?.sessionId,
       async (page) => {
         try {
           await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25000 });

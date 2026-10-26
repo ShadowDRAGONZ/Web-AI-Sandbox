@@ -13,6 +13,7 @@ export class BrowserSessionManager {
   public interventionReason: string = "";
   private lastUrl: string = "about:blank";
   private activePage: Page | null = null;
+  private browser: Browser | null = null;
 
   private constructor() {
     this.inspector = new InspectorManager();
@@ -26,6 +27,19 @@ export class BrowserSessionManager {
   }
 
   public getActivePage(): Page | null {
+    return this.activePage;
+  }
+
+  public async getOrLaunchPage(env: CloudflareEnv, targetUrl?: string): Promise<Page> {
+    if (!this.browser || !this.browser.isConnected()) {
+      this.browser = await puppeteer.launch(env.MYBROWSER);
+    }
+    const pages = await this.browser.pages();
+    this.activePage = pages.length > 0 ? pages[0] : await this.browser.newPage();
+    this.inspector.attachToPage(this.activePage);
+    if (targetUrl) {
+      await this.activePage.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 25000 }).catch(() => {});
+    }
     return this.activePage;
   }
 
